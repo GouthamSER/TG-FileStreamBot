@@ -1,6 +1,7 @@
-wzgram
+wzgram==3.1.8
 tgcrypto
 aiohttp[speedups]
 python-dotenv
 motor
 psutil
+uvloop; sys_platform != "win32"

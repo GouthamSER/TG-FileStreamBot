@@ -12,14 +12,14 @@ from WebStreamer.utils.file_properties import get_media_from_message
 from pyrogram.enums.parse_mode import ParseMode
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 
-try:
+from WebStreamer.bot.plugins.start import check_fsub, fsub_keyboard
+
+_db_enabled = bool(Var.DATABASE_URI)
+if _db_enabled:
     from WebStreamer.db import add_user
-    from WebStreamer.bot.plugins.start import check_fsub
-    _db_enabled = bool(Var.DATABASE_URI)
-except Exception:
-    _db_enabled = False
-    add_user = None
-    check_fsub = None
+
+PLAYABLE_EXT = (".mkv", ".mp4", ".webm", ".avi", ".mov", ".m4v", ".ts", ".flv",
+                ".mp3", ".m4a", ".aac", ".flac", ".ogg", ".opus", ".wav")
 
 
 def get_size_readable(size: int) -> str:
@@ -71,19 +71,22 @@ async def media_receive_handler(_, m: Message):
         return await m.reply("You are not <b>allowed to use</b> this <a href='https://github.com/GouthamSER/TG-FileStreamBot'>bot</a>.", quote=True)
 
     # FSub check
-    if check_fsub and not await check_fsub(_, m.from_user.id):
-        from WebStreamer.bot.plugins.start import fsub_keyboard
+    if not await check_fsub(_, m.from_user.id):
         return await m.reply(
             "📢 <b>Please join our channel first!</b>",
-            reply_markup=fsub_keyboard(),
+            reply_markup=await fsub_keyboard(_),
             quote=True,
         )
 
     # Ensure user saved
-    if _db_enabled and add_user:
+    if _db_enabled:
         await add_user(m.from_user.id, m.from_user.first_name or "", m.from_user.username or "")
 
-    log_msg = await m.forward(chat_id=Var.BIN_CHANNEL)
+    try:
+        log_msg = await m.forward(chat_id=Var.BIN_CHANNEL)
+    except Exception:
+        logger.error("Forward to BIN_CHANNEL failed", exc_info=True)
+        return await m.reply("⚠️ Could not process this file. Try again later.", quote=True)
 
     # tag forwarded file with sender info (name, id, username) in bin channel
     sender_name = html.escape(m.from_user.first_name or "Unknown")
@@ -122,21 +125,21 @@ async def media_receive_handler(_, m: Message):
         f"<code>{safe_caption_name}</code>\n\n"
         "📦 <b>File Size:</b> <code>{}</code>\n\n"
         "🔗 <b>Download Link:</b>\n<a href=\"{}\">{}</a>\n\n"
-        "⏰ <i>Link expires in 24 hours</i>\n\n"
         "<u><i>📌 Note: Use FDM (PC) or FDM (Mobile) for maximum download speed.</i></u>"
     ).format(size_str, stream_link, html.escape(stream_link))
+
+    buttons = [InlineKeyboardButton("Download 📥", url=stream_link)]
+    mime = getattr(media, "mime_type", "") or ""
+    if mime.startswith(("video/", "audio/")) or file_name.lower().endswith(PLAYABLE_EXT):
+        watch_link = f"{Var.URL}watch/{log_msg.id}{file_hash}"
+        buttons.insert(0, InlineKeyboardButton("Watch ▶️", url=watch_link))
 
     try:
         await m.reply_text(
             text=reply_text,
             quote=True,
             parse_mode=ParseMode.HTML,
-            reply_markup=InlineKeyboardMarkup(
-                [[
-                    #InlineKeyboardButton("Shortened 🔗", url=short_link),
-                    InlineKeyboardButton("Download 📥", url=stream_link),
-                ]]
-            ),
+            reply_markup=InlineKeyboardMarkup([buttons]),
         )
     except errors.ButtonUrlInvalid:
         await m.reply_text(
@@ -152,7 +155,6 @@ async def media_receive_handler(_, m: Message):
             "Your Link Generated !\n\n"
             f"File Name :\n{file_name}\n\n"
             f"File size : {size_str}\n\n"
-            f"Download Link: {stream_link}\n\n"
-            "Link Expires In 24hrs"
+            f"Download Link: {stream_link}"
         )
         await m.reply_text(text=plain_text, quote=True)

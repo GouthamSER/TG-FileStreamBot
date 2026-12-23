@@ -128,7 +128,7 @@ def get_name(media_msg: Union[Message, FileId]) -> str:
                     if mime_type:
                         import mimetypes
                         ext = mimetypes.guess_extension(mime_type) or ""
-                        ext = {".jpe": ".jpg", ".jpeg": ".jpg", ".jfif": ".jpg"}.get(ext, ext)
+                        ext = {".jpe": ".jpg", ".jpeg": ".jpg", ".jfif": ".jpg", ".mpv": ".mkv"}.get(ext, ext)
                     if not ext:
                         media_type = media_msg.media.value if media_msg.media else "file"
                         ext = {
@@ -157,7 +157,7 @@ def get_name(media_msg: Union[Message, FileId]) -> str:
             import mimetypes
             ext = mimetypes.guess_extension(mime_type) or ""
             # mimetypes can return odd ones like .jpe for jpeg — normalize
-            ext = {".jpe": ".jpg", ".jpeg": ".jpg", ".jfif": ".jpg"}.get(ext, ext)
+            ext = {".jpe": ".jpg", ".jpeg": ".jpg", ".jfif": ".jpg", ".mpv": ".mkv"}.get(ext, ext)
         else:
             # fallback map by media_type label
             formats = {

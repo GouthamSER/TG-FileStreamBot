@@ -1,10 +1,13 @@
 # This file is a part of TG-FileStreamBot
 
+import logging
 from pyrogram import filters
 from pyrogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton
 
 from WebStreamer.vars import Var
 from WebStreamer.bot import StreamBot
+
+logger = logging.getLogger("start")
 
 # db import is optional — graceful if DATABASE_URI not set
 try:
@@ -22,6 +25,8 @@ async def check_fsub(bot, user_id: int) -> bool:
     try:
         member = await bot.get_chat_member(Var.FSUB_CHANNEL, user_id)
         from pyrogram.enums import ChatMemberStatus
+        if member.status == ChatMemberStatus.RESTRICTED:
+            return member.is_member is not False
         return member.status not in (
             ChatMemberStatus.BANNED,
             ChatMemberStatus.LEFT,
@@ -30,16 +35,25 @@ async def check_fsub(bot, user_id: int) -> bool:
         return False  # treat errors as not-joined so we prompt
 
 
-def fsub_keyboard():
+_invite_link = None
+
+
+async def fsub_keyboard(bot):
+    global _invite_link
     channel = Var.FSUB_CHANNEL
-    if isinstance(channel, int):
-        url = f"https://t.me/c/{str(channel).replace('-100', '')}"
-    else:
-        url = f"https://t.me/{channel.lstrip('@')}"
-    return InlineKeyboardMarkup([[
-        InlineKeyboardButton("Join Channel 📢", url=url),
-        InlineKeyboardButton("✅ Joined", callback_data="fsub_check"),
-    ]])
+    if isinstance(channel, str):
+        _invite_link = f"https://t.me/{channel.lstrip('@')}"
+    elif not _invite_link:
+        # private channel: t.me/c/<id> doesn't work for non-members
+        try:
+            chat = await bot.get_chat(channel)
+            _invite_link = chat.invite_link or await bot.export_chat_invite_link(channel)
+        except Exception as e:
+            logger.warning(f"No invite link for FSUB_CHANNEL (is the bot admin there?): {e}")
+
+    row = [InlineKeyboardButton("Join Channel 📢", url=_invite_link)] if _invite_link else []
+    row.append(InlineKeyboardButton("✅ Joined", callback_data="fsub_check"))
+    return InlineKeyboardMarkup([row])
 
 
 @StreamBot.on_message(filters.command("start") & filters.private)
@@ -61,7 +75,7 @@ async def start(bot, m: Message):
     if not await check_fsub(bot, uid):
         return await m.reply(
             "📢 <b>Join our channel first to use this bot!</b>\n\nAfter joining, tap ✅ Joined below.",
-            reply_markup=fsub_keyboard(),
+            reply_markup=await fsub_keyboard(bot),
             quote=True,
         )
 
@@ -99,7 +113,7 @@ async def help_cmd(bot, m: Message):
     if not await check_fsub(bot, uid):
         return await m.reply(
             "📢 <b>Join our channel first to use this bot!</b>\n\nAfter joining, tap ✅ Joined below.",
-            reply_markup=fsub_keyboard(),
+            reply_markup=await fsub_keyboard(bot),
             quote=True,
         )
 

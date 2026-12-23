@@ -6,13 +6,14 @@ import time
 import math
 import asyncio
 import logging
-import secrets
+import random
 import mimetypes
 from urllib.parse import quote, unquote
 from aiohttp import web
 from aiohttp.http_exceptions import BadStatusLine
 from WebStreamer.bot import multi_clients, work_loads
 from WebStreamer.server.exceptions import FIleNotFound, InvalidHash, StreamError
+from WebStreamer.server.watch_page import render_watch_page
 from WebStreamer import Var, utils, StartTime, __version__, StreamBot
 
 logger = logging.getLogger("routes")
@@ -28,12 +29,7 @@ async def root_route_handler(_):
             "uptime": utils.get_readable_time(time.time() - StartTime),
             "telegram_bot": "@" + StreamBot.username,
             "connected_bots": len(multi_clients),
-            "loads": dict(
-                ("bot" + str(c + 1), l)
-                for c, (_, l) in enumerate(
-                    sorted(work_loads.items(), key=lambda x: x[1], reverse=True)
-                )
-            ),
+            "loads": {f"bot{c + 1}": l for c, l in sorted(work_loads.items())},
             "version": f"v{__version__}",
         }
     )
@@ -77,6 +73,39 @@ def parse_link(path: str, query_hash=None):
     if not candidates:
         raise ValueError("not a link")
     return candidates, name
+
+
+def get_streamer(client):
+    if client not in class_cache:
+        class_cache[client] = utils.ByteStreamer(client)
+    return class_cache[client]
+
+
+# must be registered before the catch-all route below
+@routes.get(r"/watch/{path}", allow_head=True)
+async def watch_handler(request: web.Request):
+    try:
+        candidates, _ = parse_link(request.match_info["path"])
+    except ValueError:
+        raise web.HTTPBadRequest(text="400: Bad request, invalid link")
+
+    streamer = get_streamer(multi_clients[min(work_loads, key=work_loads.get)])
+    error = web.HTTPNotFound(text="404: File not found")
+    for message_id, secure_hash in candidates:
+        try:
+            file_id = await streamer.get_file_properties(message_id)
+        except FIleNotFound:
+            continue
+        if utils.get_hash(file_id.unique_id, Var.HASH_LENGTH) != secure_hash:
+            error = web.HTTPForbidden(text=InvalidHash.message)
+            continue
+        name = utils.get_name(file_id)
+        stream_url = f"{Var.URL}{message_id}{secure_hash}/{quote(name, safe='')}"
+        return web.Response(
+            text=render_watch_page(name, stream_url, file_id.mime_type),
+            content_type="text/html",
+        )
+    raise error
 
 
 @routes.get(r"/{path:\S+}", allow_head=True)
@@ -171,19 +200,13 @@ def _if_range_ok(request: web.Request, etag: str) -> bool:
 
 
 async def media_streamer(request: web.Request, message_id: int, secure_hash: str, url_file_name: str = None):
-    index = min(work_loads, key=work_loads.get)
+    index = min(work_loads, key=lambda i: (work_loads[i], random.random()))
     faster_client = multi_clients[index]
-    
+
     if Var.MULTI_CLIENT:
         logger.debug(f"Client {index} is now serving {request.remote}")
 
-    if faster_client in class_cache:
-        tg_connect = class_cache[faster_client]
-        logger.debug(f"Using cached ByteStreamer object for client {index}")
-    else:
-        logger.debug(f"Creating new ByteStreamer object for client {index}")
-        tg_connect = utils.ByteStreamer(faster_client)
-        class_cache[faster_client] = tg_connect
+    tg_connect = get_streamer(faster_client)
     file_id = await tg_connect.get_file_properties(message_id)
     
     if utils.get_hash(file_id.unique_id, Var.HASH_LENGTH) != secure_hash:

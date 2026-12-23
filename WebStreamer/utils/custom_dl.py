@@ -166,15 +166,9 @@ class ByteStreamer:
         lock = self.session_locks.setdefault(dc_id, asyncio.Lock())
         async with lock:
             pool = self._pools.setdefault(dc_id, [])
-            if not pool:
-                # adopt a session another component already cached
-                existing = client.media_sessions.get(dc_id)
-                if existing is not None:
-                    pool.append(existing)
             if len(pool) < target:
                 session = await self._create_media_session(client, dc_id)
                 pool.append(session)
-                client.media_sessions.setdefault(dc_id, session)
                 return session
             return pool[next(self._rr) % len(pool)]
 
@@ -183,15 +177,18 @@ class ByteStreamer:
         pool = self._pools.get(dc_id)
         if pool and session in pool:
             pool.remove(session)
-        if self.client.media_sessions.get(dc_id) is session:
-            self.client.media_sessions.pop(dc_id, None)
-            if pool:
-                self.client.media_sessions[dc_id] = pool[0]
         try:
             asyncio.get_running_loop().create_task(session.stop())
         except Exception:
             pass
 
+
+    async def close(self) -> None:
+        """Stop the cache task and every pooled media session."""
+        self._clean_task.cancel()
+        sessions = [s for pool in self._pools.values() for s in pool]
+        self._pools.clear()
+        await asyncio.gather(*(s.stop() for s in sessions), return_exceptions=True)
 
     @staticmethod
     async def get_location(file_id: FileId) -> Union[raw.types.InputPhotoFileLocation,

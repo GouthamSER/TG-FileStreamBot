@@ -10,6 +10,7 @@ from pyrogram import idle
 from WebStreamer import utils
 from WebStreamer import StreamBot
 from WebStreamer.server import web_server
+from WebStreamer.server.stream_routes import class_cache
 from WebStreamer.bot.clients import initialize_clients
 from WebStreamer.bot import multi_clients
 
@@ -59,6 +60,8 @@ async def cleanup():
         await server.cleanup()
     except Exception:
         logging.error("Error cleaning web server", exc_info=True)
+    for streamer in class_cache.values():
+        await streamer.close()
     for client_id, client in multi_clients.items():
         if client_id == 0:
             continue

@@ -53,8 +53,8 @@ class Var(object):
     OWNER_ID = int(environ.get("OWNER_ID", "0"))
     # --- streaming speed / reliability knobs ---
     # GetFile requests kept in flight per download (1 MiB each). More = faster, more RAM.
-    STREAM_PREFETCH = max(1, min(int(environ.get("STREAM_PREFETCH", "4")), 16))
+    STREAM_PREFETCH = max(1, min(int(environ.get("STREAM_PREFETCH", "8")), 16))
     # Telegram media sessions per DC per bot, used round-robin.
-    MEDIA_SESSIONS_PER_DC = max(1, min(int(environ.get("MEDIA_SESSIONS_PER_DC", "3")), 8))
+    MEDIA_SESSIONS_PER_DC = max(1, min(int(environ.get("MEDIA_SESSIONS_PER_DC", "4")), 8))
     # Retries per 1 MiB part before the connection is aborted (client then resumes via Range).
     STREAM_RETRIES = max(0, min(int(environ.get("STREAM_RETRIES", "5")), 20))
