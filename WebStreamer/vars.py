@@ -10,7 +10,7 @@ load_dotenv()
 
 class Var(object):
     # set to True at runtime by initialize_clients() when extra bot tokens start
-    MULTI_CLIENT = False
+    MULTI_CLIENT = True
     for _req in ("API_ID", "API_HASH", "BOT_TOKEN"):
         if not environ.get(_req):
             sys.exit(f"{_req} is required — set it in your environment / .env")
@@ -43,7 +43,7 @@ class Var(object):
     ALLOWED_USERS = [x.strip("@ ") for x in str(environ.get("ALLOWED_USERS", "") or "").split(",") if x.strip("@ ")]
     # MongoDB
     DATABASE_URI = str(environ.get("DATABASE_URI", ""))
-    DATABASE_NAME = str(environ.get("DATABASE_NAME", "FileStreamBot"))
+    DATABASE_NAME = str(environ.get("DATABASE_NAME", ""))
     USERS_COLLECTION = str(environ.get("USERS_COLLECTION", "fsb_users"))
     # Force-subscribe channel username or ID (e.g. "@mychannel" or "-100xxx")
     # Leave empty to disable.
